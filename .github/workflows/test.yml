@@ -1,189 +1,195 @@
 name: FDW Acceptance Tests
 on:
-  pull_request:
-
+  push: null
 permissions:
   contents: read
-
 jobs:
-  golangci_lint:    
-    name: golangci-lint
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26.11
-
-      - name: Install PostgreSQL14 Dev
-        run: |
-          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-          wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
-          sudo env ACCEPT_EULA=Y apt-get update
-          sudo env ACCEPT_EULA=Y apt-get -y install postgresql-server-dev-14
-
-      - name: Generate prebuild.go
-        run: |
-          export PATH=/usr/lib/postgresql/14/bin:$PATH
-          make prebuild.go
-
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-          args: --timeout=15m --config=.golangci.yml
-
   go_test:
     name: Go unit tests
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      with:
+        go-version: 1.26.11
+    - name: Install PostgreSQL14 Dev
+      run: 'sudo sh -c ''echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main"
+        > /etc/apt/sources.list.d/pgdg.list''
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26.11
+        wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
 
-      - name: Install PostgreSQL14 Dev
-        run: |
-          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-          wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
-          sudo env ACCEPT_EULA=Y apt-get update
-          sudo env ACCEPT_EULA=Y apt-get -y install postgresql-server-dev-14
+        sudo env ACCEPT_EULA=Y apt-get update
 
-      - name: Generate prebuild.go
-        run: |
-          export PATH=/usr/lib/postgresql/14/bin:$PATH
-          make prebuild.go
+        sudo env ACCEPT_EULA=Y apt-get -y install postgresql-server-dev-14
 
-      - name: Run Go unit tests
-        timeout-minutes: 10
-        run: go test -race ./...
+        '
+    - name: Generate prebuild.go
+      run: 'export PATH=/usr/lib/postgresql/14/bin:$PATH
 
-  build_and_test:
-    name: Build and run tests
-    needs: golangci_lint
+        make prebuild.go
+
+        '
+    - name: Run Go unit tests
+      timeout-minutes: 10
+      run: go test -race ./...
+  golangci_lint:
     runs-on: ubuntu-22.04
+    name: golangci-lint
     steps:
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26.11
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      with:
+        go-version: 1.26.11
+    - name: Install PostgreSQL14 Dev
+      run: 'sudo sh -c ''echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main"
+        > /etc/apt/sources.list.d/pgdg.list''
 
-      - name: Checkout Steampipe
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          repository: turbot/steampipe
-          path: steampipe
+        wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
 
-      - name: Fetching Go Cache Paths
-        id: go-cache-paths
-        run: |
-          echo "go-build=$(go env GOCACHE)" >> $GITHUB_OUTPUT
-          echo "go-mod=$(go env GOMODCACHE)" >> $GITHUB_OUTPUT
+        sudo env ACCEPT_EULA=Y apt-get update
 
-      - name: Go Build Cache
-        id: build-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.go-cache-paths.outputs.go-build }}
-          key: ${{ runner.os }}-go-build-${{ hashFiles('**/go.sum') }}
+        sudo env ACCEPT_EULA=Y apt-get -y install postgresql-server-dev-14
 
-      - name: Go Mod Cache
-        id: mod-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.go-cache-paths.outputs.go-mod }}
-          key: ${{ runner.os }}-go-mod-${{ hashFiles('**/go.sum') }}
-          
-      - name: Build Steampipe
-        run: |
-          echo "PATH=$PATH:$HOME/build:/home/runner" >> $GITHUB_ENV
-          ls /home/runner/work/steampipe-postgres-fdw/steampipe-postgres-fdw
-          cd /home/runner/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe
-          go get
-          go build -o /home/runner/steampipe -ldflags "-X main.version=0.0.0-dev.0"
+        '
+    - name: Generate prebuild.go
+      run: 'export PATH=/usr/lib/postgresql/14/bin:$PATH
 
-      - name: Run steampipe
-        run: |
-          steampipe --version
-          steampipe query "select 1 as col"
+        make prebuild.go
 
-      - name: Checkout FDW
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: steampipe-postgres-fdw
+        '
+    - name: golangci-lint
+      uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
+      with:
+        version: v2.15.0
+        args: --timeout=15m --config=.golangci.yml
+    - name: Checkout Steampipe
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        submodules: true
+        repository: turbot/steampipe
+        path: steampipe
+    - name: Fetching Go Cache Paths
+      id: go-cache-paths
+      run: 'echo "go-build=$(go env GOCACHE)" >> $GITHUB_OUTPUT
 
-      - name: Setup apt-get
-        run: |-
-          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-          wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
-          sudo env ACCEPT_EULA=Y apt-get update
+        echo "go-mod=$(go env GOMODCACHE)" >> $GITHUB_OUTPUT
 
-      - name: Install PostgreSQL14 Dev
-        run: |-
-          sudo apt-get -y install postgresql-server-dev-14
+        '
+    - name: Go Build Cache
+      id: build-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.go-cache-paths.outputs.go-build }}
+        key: ${{ runner.os }}-go-build-${{ hashFiles('**/go.sum') }}
+    - name: Go Mod Cache
+      id: mod-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.go-cache-paths.outputs.go-mod }}
+        key: ${{ runner.os }}-go-mod-${{ hashFiles('**/go.sum') }}
+    - name: Build Steampipe
+      run: 'echo "PATH=$PATH:$HOME/build:/home/runner" >> $GITHUB_ENV
 
-      - name: Find stuff and set env
-        run: |-
-          
-          which pg_config
-          pg_config --version
+        ls /home/runner/work/steampipe-postgres-fdw/steampipe-postgres-fdw
 
-          export PATH=$(pg_config --bindir):$PATH
-          export PGXS=$(pg_config --pgxs)
-      
-          export SERVER_LIB=$(pg_config --includedir)/14/server
-          export INTERNAL_LIB=$(pg_config --includedir)/internal
+        cd /home/runner/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe
 
-          export CFLAGS="$(pg_config --cflags) -I${SERVER_LIB} -I${INTERNAL_LIB} -g"
-          export PG_CFLAGS="$(pg_config --cflags) -I${SERVER_LIB} -I${INTERNAL_LIB} -g"
-      
-          export LDFLAGS=$(pg_config --ldflags)
-          export PG_LDFLAGS=$(pg_config --ldflags)
+        go get
 
-          ls -la $SERVER_LIB
-          ls -la $INTERNAL_LIB
+        go build -o /home/runner/steampipe -ldflags "-X main.version=0.0.0-dev.0"
 
-      - name: Build FDW
-        run: |
-          cd ~/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe-postgres-fdw/
-          make install
-          
-      - name: GZip
-        run: |
-          cd ~/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe-postgres-fdw
-          tar -czvf ../build.tar.gz ./build-$(uname)
+        '
+    - name: Run steampipe
+      run: 'steampipe --version
 
-      - name: Upload FDW Build
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fdw-build
-          path: build.tar.gz
+        steampipe query "select 1 as col"
 
-      - name: Setup BATS
-        uses: mig4/setup-bats@af9a00deb21b5d795cabfeaa8d9060410377686d # v1.2.0
-        with:
-          bats-version: 1.2.1
+        '
+    - name: Checkout FDW
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: steampipe-postgres-fdw
+    - name: Setup apt-get
+      run: 'sudo sh -c ''echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main"
+        > /etc/apt/sources.list.d/pgdg.list''
 
-      - name: Install Chaos plugin from registry
-        run: |
-          steampipe query "select 1 as a"
-          steampipe plugin install chaos
+        wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
 
-      - name: Go install jd
-        run: |
-          go install github.com/josephburnett/jd@latest
+        sudo env ACCEPT_EULA=Y apt-get update'
+    - name: Install PostgreSQL14 Dev
+      run: sudo apt-get -y install postgresql-server-dev-14
+    - name: Find stuff and set env
+      run: '
 
-      - name: Run tests
-        timeout-minutes: 6
-        run: |
-          cd /home/runner/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe
-          chmod +x tests/acceptance/run.sh
-          ./tests/acceptance/run.sh chaos_and_query.bats
+        which pg_config
 
+        pg_config --version
+
+
+        export PATH=$(pg_config --bindir):$PATH
+
+        export PGXS=$(pg_config --pgxs)
+
+
+        export SERVER_LIB=$(pg_config --includedir)/14/server
+
+        export INTERNAL_LIB=$(pg_config --includedir)/internal
+
+
+        export CFLAGS="$(pg_config --cflags) -I${SERVER_LIB} -I${INTERNAL_LIB} -g"
+
+        export PG_CFLAGS="$(pg_config --cflags) -I${SERVER_LIB} -I${INTERNAL_LIB} -g"
+
+
+        export LDFLAGS=$(pg_config --ldflags)
+
+        export PG_LDFLAGS=$(pg_config --ldflags)
+
+
+        ls -la $SERVER_LIB
+
+        ls -la $INTERNAL_LIB'
+    - name: Build FDW
+      run: 'cd ~/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe-postgres-fdw/
+
+        make install
+
+        '
+    - name: GZip
+      run: 'cd ~/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe-postgres-fdw
+
+        tar -czvf ../build.tar.gz ./build-$(uname)
+
+        '
+    - name: Upload FDW Build
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: fdw-build
+        path: build.tar.gz
+    - name: Setup BATS
+      uses: mig4/setup-bats@af9a00deb21b5d795cabfeaa8d9060410377686d
+      with:
+        bats-version: 1.2.1
+    - name: Install Chaos plugin from registry
+      run: 'steampipe query "select 1 as a"
+
+        steampipe plugin install chaos
+
+        '
+    - name: Go install jd
+      run: 'go install github.com/josephburnett/jd@latest
+
+        '
+    - name: Run tests
+      timeout-minutes: 6
+      run: 'cd /home/runner/work/steampipe-postgres-fdw/steampipe-postgres-fdw/steampipe
+
+        chmod +x tests/acceptance/run.sh
+
+        ./tests/acceptance/run.sh chaos_and_query.bats
+
+        '
